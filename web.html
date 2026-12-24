@@ -10,31 +10,271 @@ main{width:min(94%,980px);margin:5vh auto}
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.04em;margin:0}
 button{background:#106447;color:white;border:0;padding:13px 22px;border-radius:12px;font:inherit;font-weight:650;cursor:pointer}
-button:disabled{opacity:.65}
+button:disabled{opacity:.45;cursor:default}
 section{position:relative;display:grid;place-items:center;background:#102923;color:white;border-radius:20px;overflow:hidden;margin:20px 0}
-canvas{width:100%;max-height:65vh;object-fit:contain;display:block}
+canvas{width:100%;display:block}
 #hint{position:absolute;text-align:center;width:80%;color:#e0efe6}
 svg{display:block;margin:0 auto 14px;color:#abed9a}
 small{color:#48675b}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:24px;margin:24px 0}
+main{width:min(94%,1220px)}
+section{margin:0 0 12px}
+canvas.edit{cursor:crosshair;touch-action:none}
+aside{background:white;border:1px solid #d7e1d7;border-radius:18px;padding:18px}
+h2{font-size:21px;margin:0}
+p{font-size:14px;line-height:1.55;margin:8px 0 16px}
+.row,.tools{display:flex;gap:6px;margin:8px 0}
+.row{border:2px solid transparent;padding:5px;border-radius:12px}
+.row.active{border-color:#187250;background:#edf7ee}
+.row button,select,.tools button,#reload,#reset{background:transparent;color:#153e33;font:inherit;font-size:14px;padding:9px 5px}
+.row button{text-align:left;flex:1;font-weight:bold}
+.row button:before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--color);margin-right:6px}
+select,.tools button{background:#f1f4ef;border:1px solid #d7e1d7;border-radius:9px;cursor:pointer}
+.tools button{flex:1}
+#save,#mode{width:100%;margin-top:8px}
+#mode{background:#e1eee6;color:#106447}
+#message{min-height:42px;margin:12px 0 0}
+.error{color:#a02c18}
+#reload,#reset{text-decoration:underline}
+@media(max-width:850px){.layout{grid-template-columns:1fr;gap:12px}main{margin:16px auto}aside{padding:12px}header{gap:8px}}
+#monitor{padding:16px;background:white;border-radius:14px;margin:12px 0}
+#monitor label{float:right;cursor:pointer}
+#monitor input{accent-color:#106447}
+#result{display:block;margin-top:8px;font-weight:600}
+#debugInfo{display:block;margin-top:6px;font-variant-numeric:tabular-nums}
 </style>
 <main>
 <header><h1>Nhận diện rác qua webcam</h1><button id="toggle">Bật camera</button></header>
+<div class="layout"><div>
 <section>
 <canvas width="960" height="540" aria-label="Hình ảnh và khung nhận diện"></canvas>
 <div id="hint"><svg width="62" height="62" viewBox="0 0 64 64" stroke="currentColor" stroke-width="3" fill="none"><rect x="5" y="16" width="38" height="32" rx="8"/><path d="M43 27 58 19V45L43 37Z"/></svg>Bật camera rồi đưa chai nhựa, giấy hoặc rác khác vào khung hình.</div>
 </section>
 <footer><strong id="status" role="status">Camera đang tắt</strong><small>Xử lý trên máy của bạn · Không lưu hình ảnh</small></footer>
+<div id="monitor" hidden>
+<label><input id="debug" type="checkbox" checked> Debug</label>
+<strong id="motion"></strong>
+<small id="debugInfo"></small>
+<output id="result"></output>
+</div>
+</div>
+<aside>
+<h2>Thiết lập miệng thùng</h2>
+<p>Chọn thùng và loại rác. Chấm ít nhất 4 điểm theo thứ tự quanh miệng thùng. Kéo điểm để chỉnh vị trí.</p>
+<div id="rows"></div>
+<div class="tools"><button id="undo">Bỏ điểm cuối</button><button id="clear">Vẽ lại thùng</button></div>
+<button id="reload">Nạp lại bản đã lưu</button> <button id="reset">Vẽ lại cả ba</button>
+<button id="save">Lưu cấu hình</button>
+<button id="mode">Kiểm tra nhận diện</button>
+<p id="message" role="status"></p>
+</aside>
+</div>
 </main>
 <video playsinline muted hidden></video>
-<script>
+<script type="module">
+import {Tracker} from './tracking.mjs'
 const video=document.querySelector('video'), screenCanvas=document.querySelector('canvas')
-const button=document.querySelector('button'), hint=document.querySelector('#hint'), state=document.querySelector('#status')
+const button=document.querySelector('#toggle'), hint=document.querySelector('#hint'), state=document.querySelector('#status')
 const frame=document.createElement('canvas'), ctx=screenCanvas.getContext('2d')
 const labels={chai_nhua:'Chai nhựa',giay:'Giấy',rac_khac:'Rác khác'}
-let stream
+const $=id=>document.getElementById(id)
+const types={
+  bin_plastic:['Chai nhựa','#ffd343'],
+  bin_paper:['Giấy','#55baff'],
+  bin_general:['Rác khác','#bfc7d0']
+}
+const emptyBins=()=>Object.keys(types).map(id=>({id,polygon:[]}))
+let bins=emptyBins(), active=0, dragging=null, stream, editing=true, busy=false, saved=false
+let tracker
+const phases={WAITING:'Chờ vật thể',DETECTED:'Đang theo dõi',FALLING:'Đang rơi',
+  BIN_DETECTED:'Đã vào vùng thùng',RESULT:'Đã ghi nhận'}
+function resetTracking(){
+  tracker=editing?null:new Tracker(bins,frame.height)
+  $('monitor').hidden=editing
+  $('motion').textContent=phases.WAITING
+  $('debugInfo').textContent=''
+  $('result').textContent=''
+  $('result').classList.remove('error')
+}
+function showTracking(event){
+  const t=tracker.track
+  const phase=t?.state||'WAITING'
+  const debug=$('debug').checked
+  $('motion').textContent=t&&!t.box&&!t.bin?'Tạm mất dấu':phases[phase]
+  $('debugInfo').textContent=debug?phase+(t?' · ID '+t.id+' · '+labels[t.label]+' '+Math.round(t.confidence*100)+'%':''):''
+  if(event){
+    const n=bins.findIndex(b=>b.id===event.binId)+1
+    const verdict=event.correct?'Đúng':'Sai'
+    $('result').classList.toggle('error',!event.correct)
+    $('result').textContent='Lượt #'+event.trackId+' · '+labels[event.label]+' → Thùng '+n+' ('+types[event.binId][0]+') · '+verdict
+    console.info('ROI', {timestamp:new Date().toISOString(),...event})
+  }
+  if(!debug||!t)return
+  ctx.save()
+  ctx.strokeStyle=ctx.fillStyle='#ffdc60'
+  ctx.lineWidth=3
+  ctx.beginPath()
+  for(const {x,y} of t.history)ctx.lineTo(x,y)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(t.last.x,t.last.y,6,0,Math.PI*2)
+  ctx.fill()
+  ctx.strokeStyle='#102923'
+  ctx.stroke()
+  ctx.restore()
+}
+const rows=bins.map((bin,i)=>{
+  const row=document.createElement('div')
+  row.className='row'
+  const pick=document.createElement('button'), select=document.createElement('select')
+  select.setAttribute('aria-label','Loại rác thùng '+(i+1))
+  for(const [id,[name]] of Object.entries(types))select.add(new Option(name,id))
+  pick.onclick=()=>{active=i;update()}
+  select.onchange=()=>{
+    const other=bins.find(b=>b.id===select.value)
+    other.id=bins[i].id
+    bins[i].id=select.value
+    active=i
+    changed('Đã đổi loại giữa hai thùng. Kiểm tra lại trước khi lưu.')
+  }
+  row.append(pick,select)
+  $('rows').append(row)
+  return {row,pick,select}
+})
+function update(message,error=false){
+  const disabled=!stream||busy||!editing
+  screenCanvas.classList.toggle('edit',!disabled)
+  rows.forEach(({row,pick,select},i)=>{
+    const {id,polygon}=bins[i]
+    select.value=id
+    row.style.setProperty('--color',types[id][1])
+    row.classList.toggle('active',active===i&&editing)
+    pick.textContent='Thùng '+(i+1)+' · '+polygon.length+' điểm'
+    pick.setAttribute('aria-pressed',String(active===i))
+    select.disabled=pick.disabled=disabled
+  })
+  $('undo').disabled=$('clear').disabled=disabled||!bins[active].polygon.length
+  $('save').disabled=disabled||bins.some(b=>b.polygon.length<4)
+  $('reset').disabled=$('reload').disabled=disabled
+  $('mode').disabled=!stream||busy||!saved
+  $('mode').textContent=editing?'Kiểm tra nhận diện':'Trở lại chỉnh vùng'
+  if(message!==undefined){
+    $('message').textContent=message
+    $('message').classList.toggle('error',error)
+  }
+}
+function changed(message='Chưa lưu thay đổi.'){
+  saved=false
+  update(message)
+}
+$('undo').onclick=()=>{bins[active].polygon.pop();changed()}
+$('clear').onclick=()=>{bins[active].polygon=[];changed()}
+$('mode').onclick=()=>{
+  editing=!editing
+  resetTracking()
+  state.textContent=editing?'Đang thiết lập':'Đang nhận diện…'
+  update(editing?'Kiểm tra lại vùng trước khi tiếp tục.':'Thả từng vật một. Đợi trạng thái “Chờ vật thể” trước lượt tiếp theo.')
+}
+async function sync(write=false){
+  const current=stream
+  busy=true
+  update(write?'Đang lưu…':'Đang nạp…')
+  try{
+    const data={image_width:frame.width,image_height:frame.height,bins}
+    const response=await fetch('/roi', {signal:AbortSignal.timeout(5000),...(write?{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+    }:{})})
+    if(!response.ok)throw Error(response.status===400?await response.text():'Lỗi máy chủ khi xử lý cấu hình.')
+    const result=await response.json()
+    if(current!==stream)return
+    if(!result)return update('Chưa có cấu hình. Chọn thùng đầu tiên để vẽ.')
+    if(result.image_width!==frame.width||result.image_height!==frame.height)
+      return update('Kích thước hình đã đổi. Hãy vẽ lại cả ba vùng.',true)
+    bins=result.bins
+    saved=true
+    update(write?'Đã lưu. Bạn có thể kiểm tra nhận diện.':'Đã nạp. Kiểm tra vị trí cả ba vùng trên hình.')
+  }catch(e){
+    if(current===stream)update('Không thể '+(write?'lưu':'nạp')+'. '+e.message,true)
+  }finally{
+    if(current===stream){busy=false;update()}
+  }
+}
+$('save').onclick=()=>sync(true)
+$('reload').onclick=()=>{
+  if(saved||!bins.some(b=>b.polygon.length)||confirm('Bỏ thay đổi chưa lưu và nạp lại cấu hình?'))sync()
+}
+$('reset').onclick=()=>{
+  if(!confirm('Xóa các điểm đang vẽ? Bản đã lưu vẫn được giữ đến khi bạn lưu lại.'))return
+  bins=emptyBins()
+  active=0
+  changed()
+}
+function coords(e){
+  const rect=screenCanvas.getBoundingClientRect()
+  return [Math.max(0,Math.min(frame.width-1,Math.round((e.clientX-rect.left)*frame.width/rect.width))),
+          Math.max(0,Math.min(frame.height-1,Math.round((e.clientY-rect.top)*frame.height/rect.height)))]
+}
+screenCanvas.onpointerdown=e=>{
+  if(!stream||busy||!editing||!e.isPrimary||e.button!==0)return
+  const p=coords(e), points=bins[active].polygon
+  let index=points.findIndex(([x,y])=>Math.hypot(x-p[0],y-p[1])<=12*frame.width/screenCanvas.clientWidth)
+  if(index<0){
+    if(points.length>=64)return update('Mỗi vùng tối đa 64 điểm.',true)
+    index=points.push(p)-1
+    changed()
+  }
+  dragging={points,index,id:e.pointerId}
+  screenCanvas.setPointerCapture(e.pointerId)
+}
+screenCanvas.onpointermove=e=>{
+  if(dragging?.id!==e.pointerId||busy||!editing)return
+  dragging.points[dragging.index]=coords(e)
+  changed()
+}
+screenCanvas.onlostpointercapture=()=>{dragging=null}
+function drawBins(){
+  ctx.save()
+  const scale=frame.width/screenCanvas.clientWidth
+  ctx.font='bold '+14*scale+'px system-ui'
+  bins.forEach(({id,polygon},i)=>{
+    if(!polygon.length)return
+    const hit=tracker?.track?.bin===id
+    const color=hit?'#61ffb0':types[id][1], selected=editing&&i===active
+    ctx.beginPath()
+    for(const [x,y] of polygon)ctx.lineTo(x,y)
+    if(polygon.length>=3)ctx.closePath()
+    ctx.lineWidth=(hit?6:selected?4:2)*scale
+    ctx.strokeStyle=color
+    ctx.fillStyle=color+(hit?'88':'38')
+    ctx.fill()
+    ctx.stroke()
+    if(selected)for(const [x,y] of polygon){
+      ctx.beginPath()
+      ctx.arc(x,y,6*scale,0,Math.PI*2)
+      ctx.fillStyle='#102923'
+      ctx.fill()
+      ctx.lineWidth=2*scale
+      ctx.stroke()
+    }
+    const name=(i+1)+' · '+types[id][0], w=ctx.measureText(name).width+14*scale
+    const x=Math.min(polygon[0][0],frame.width-w), y=Math.max(0,polygon[0][1]-34*scale)
+    ctx.fillStyle=color
+    ctx.fillRect(x,y,w,24*scale)
+    ctx.fillStyle='#102923'
+    ctx.fillText(name,x+7*scale,y+17*scale)
+  })
+  ctx.restore()
+}
+update('Bật camera để bắt đầu.')
 function stop(message='Camera đang tắt'){
   const old=stream
   stream=null
+  dragging=null
+  busy=false
+  editing=true
+  resetTracking()
+  update("Bật camera để nạp lại cấu hình.")
   old?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
   ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
@@ -44,8 +284,21 @@ function stop(message='Camera đang tắt'){
   button.disabled=false
 }
 async function detect(current){
+  let lastVideoTime=-1
   while(stream===current){
+    if(!editing&&video.currentTime===lastVideoTime){
+      await new Promise(requestAnimationFrame)
+      continue
+    }
+    lastVideoTime=video.currentTime
+    const captured=performance.now(), session=tracker
     frame.getContext('2d').drawImage(video,0,0,frame.width,frame.height)
+    if(editing){
+      ctx.drawImage(frame,0,0)
+      drawBins()
+      await new Promise(requestAnimationFrame)
+      continue
+    }
     const body=await new Promise(resolve=>frame.toBlob(resolve,'image/jpeg',0.85))
     if(stream!==current)return
     const response=await fetch('/detect',{method:'POST',body,signal:AbortSignal.timeout(15000)})
@@ -53,19 +306,28 @@ async function detect(current){
     const boxes=await response.json()
     if(stream!==current)return
     ctx.drawImage(frame,0,0)
+    if(editing||session!==tracker)continue
+    const event=tracker.update(boxes,captured)
     ctx.font='bold 18px system-ui'
     ctx.lineWidth=3
     const names=[]
-    for(const {label,score,rect:[x,y,r,b]} of boxes){
+    for(const box of boxes){
+      const {label,score,rect:[x,y,r,b]}=box
+      const track=tracker.track
+      const prefix=$('debug').checked&&track?.box===box?'#'+track.id+' ':''
+
       const name=(labels[label]||label)+' '+Math.round(score*100)+'%'
       names.push(name)
+      const caption=prefix+name
       ctx.strokeStyle=ctx.fillStyle='#b7ff83'
       ctx.strokeRect(x,y,r-x,b-y)
-      const w=ctx.measureText(name).width+16, left=Math.min(x,frame.width-w), top=Math.max(0,y-30)
+      const w=ctx.measureText(caption).width+16, left=Math.min(x,frame.width-w), top=Math.max(0,y-30)
       ctx.fillRect(left,top,w,30)
       ctx.fillStyle='#102923'
-      ctx.fillText(name,left+8,top+21)
+      ctx.fillText(caption,left+8,top+21)
     }
+    drawBins()
+    showTracking(event)
     state.textContent=names.join(' · ')||'Chưa phát hiện vật thể'
   }
 }
@@ -87,7 +349,11 @@ button.onclick=async()=>{
     hint.hidden=true
     button.disabled=false
     button.textContent='Tắt camera'
-    state.textContent='Đang nhận diện…'
+    bins=emptyBins()
+    saved=false
+    active=0
+    state.textContent='Đang thiết lập'
+    sync()
     await detect(current)
   }catch(error){
     if(current && current!==stream)return

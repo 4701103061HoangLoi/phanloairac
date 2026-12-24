@@ -9,6 +9,7 @@ from ultralytics import YOLO
 from ultralytics.utils import YAML
 
 from kiem_tra import ROOT
+import roi
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -18,8 +19,8 @@ lock = Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, content_type, data):
-        self.send_response(200)
+    def reply(self, content_type, data, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
@@ -28,25 +29,49 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path in ("/tracking.mjs", "/config/tracking.mjs"):
+            return self.reply("text/javascript; charset=utf-8", (ROOT / self.path[1:]).read_bytes())
+        if self.path == "/roi":
+            return self.roi_request()
         if self.path != "/":
             return self.send_error(404)
         self.reply("text/html; charset=utf-8", (ROOT / "web.html").read_bytes())
 
+    def roi_request(self, body=None):
+        try:
+            if body is None:
+                result = roi.load()
+            else:
+                result = json.loads(body)
+                roi.save(result)
+        except (json.JSONDecodeError, UnicodeError, RecursionError):
+            return self.reply("text/plain; charset=utf-8", "Không đọc được JSON cấu hình.".encode(), 400)
+        except ValueError as error:
+            return self.reply("text/plain; charset=utf-8", str(error).encode(), 400)
+        except OSError:
+            return self.send_error(500)
+        self.reply("application/json", json.dumps(result).encode())
+
     def do_POST(self):
-        if self.path != "/detect":
+        if self.path not in ("/detect", "/roi"):
             return self.send_error(404)
         if self.headers.get("Origin") not in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}"):
             return self.send_error(403)
-        if self.headers.get("Content-Type") != "image/jpeg":
+        is_roi = self.path == "/roi"
+        if self.headers.get("Content-Type") != ("application/json" if is_roi else "image/jpeg"):
             return self.send_error(415)
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self.send_error(400)
-        if not 0 < size <= 2_000_000:
+        if not 0 < size <= (16384 if is_roi else 2_000_000):
             return self.send_error(413)
         data = self.rfile.read(size)
-        if len(data) != size or not data.startswith(b"\xff\xd8"):
+        if len(data) != size:
+            return self.send_error(400)
+        if is_roi:
+            return self.roi_request(data)
+        if not data.startswith(b"\xff\xd8"):
             return self.send_error(400)
         frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if frame is None or max(frame.shape[:2]) > 1280:
