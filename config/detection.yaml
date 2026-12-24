@@ -1,2 +1,2 @@
-weights: dataset/runs/detect/waste_sorting/weights/best.pt
+weights: best.pt
 confidence: 0.35
