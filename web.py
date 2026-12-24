@@ -76,8 +76,16 @@ class Handler(BaseHTTPRequestHandler):
         frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if frame is None or max(frame.shape[:2]) > 1280:
             return self.send_error(400)
+        confidence = config["confidence"]
+        if "X-Min-Confidence" in self.headers:
+            try:
+                confidence = float(self.headers["X-Min-Confidence"]) / 100
+            except ValueError:
+                return self.send_error(400)
+            if not 0.1 <= confidence <= 1:
+                return self.send_error(400)
         with lock:
-            result = model.predict(frame, conf=config["confidence"], verbose=False)[0]
+            result = model.predict(frame, conf=confidence, verbose=False)[0]
             boxes = [dict(label=result.names[int(cls)], score=score, rect=[x, y, right, bottom])
                      for x, y, right, bottom, score, cls in result.boxes.data.tolist()]
         self.reply("application/json", json.dumps(boxes).encode())

@@ -39,6 +39,22 @@ Trang tự nạp `config/bin_roi.json` khi bật camera. Tệp lưu tọa độ 
 
 Để thử webcam mà chưa cần đặt thùng, dùng [OpenCV](#kiểm-tra-trực-tiếp-bằng-opencv).
 
+## Giảm nhận diện nhầm trên web
+
+Sau khi thiết lập ba thùng, chọn **Vẽ vùng nhận diện** và kéo từ một góc đến góc đối diện. Khung nét đứt phải chứa cả ba miệng thùng và khoảng thả bên trên. Kéo lại để thay đổi hoặc chọn **Toàn ảnh** để bỏ giới hạn. Chương trình lọc theo tâm hộp nhận diện trên ảnh gốc. Vùng tối vẫn nằm trong ảnh gửi tới YOLO trên máy.
+
+Mở **Bộ lọc nhận diện**, chỉnh thông số rồi nhấn **Lưu cấu hình** và **Kiểm tra nhận diện**. Để chỉnh tiếp, nhấn **Trở lại chỉnh vùng**. Các giá trị sau là điểm khởi đầu để thử trên webcam.
+
+| Bộ lọc | Mặc định | Khi nào cần chỉnh |
+|---|---|---|
+| Độ tin cậy | Chai nhựa 60%, giấy 55%, rác khác 65% | Tăng riêng lớp hay báo nhầm. Giảm nếu model bỏ sót nhiều vật đúng. |
+| Diện tích hộp | 0,1–30% toàn ảnh | Giảm mức tối thiểu khi vật ở xa. Tăng mức tối đa nếu vật gần camera. |
+| Tỉ lệ cạnh dài / cạnh ngắn | Tối đa 8 | Tăng khi chai nằm ngang hoặc giấy gấp hẹp bị loại. |
+| Xác nhận mục tiêu | 3 khung hình cùng nhãn | Tăng khi có nhận diện thoáng qua. Đưa vật vào phía trên cả ba miệng thùng trước khi thả. |
+| Nền đứng yên | 1.800 ms | Nếu cầm vật lâu, hãy di chuyển nó khỏi vị trí cũ để nhận lại hoặc tăng thời gian này. |
+
+Cấu hình cũ vẫn dùng được và mặc định chọn toàn ảnh. Khi lưu, vùng và thông số được ghi cùng ba thùng trong `config/bin_roi.json`. Bật **Debug** để xem lý do loại các hộp mà YOLO trả về. Các dự đoán dưới ngưỡng thấp nhất của ba lớp bị loại ngay ở máy chủ.
+
 ## Thử thả vật và xem Debug
 
 1. Trong **Kiểm tra nhận diện**, bật **Debug** để xem ID, đường đi, điểm đại diện và trạng thái. Đưa một vật vào phía trên miệng thùng, đợi thấy ID rồi thả. Chỉ đưa một vật vào khung hình mỗi lượt.
@@ -97,4 +113,4 @@ Tắt camera trên trang web trước để tránh hai chương trình cùng dù
 |---|---|
 | Không mở được trang | Kiểm tra terminal còn chạy và địa chỉ có đúng cổng `8765` không. Nếu báo thiếu `best.pt`, kiểm tra đường dẫn ở phần chuẩn bị. |
 | Camera không mở hoặc mở nhầm thiết bị | Kiểm tra quyền camera trong hệ điều hành và trình duyệt, đóng ứng dụng khác đang dùng webcam. Chọn lại camera trong trình duyệt hoặc thêm `--camera 1` vào lệnh chạy `kiem_tra.py`. |
-| Có hình nhưng bỏ sót vật hoặc nhận nhầm | Thử nền đơn giản và ánh sáng đều. Ngưỡng `confidence` mặc định là `0.35`. Giảm ngưỡng để thử phát hiện thêm vật, tăng ngưỡng để lọc bớt dự đoán yếu. Khởi động lại chương trình sau khi sửa cấu hình. |
+| Có hình nhưng bỏ sót vật hoặc nhận nhầm | Thử nền đơn giản và ánh sáng đều. Trên web, kiểm tra vùng nhận diện và ngưỡng từng lớp trong **Bộ lọc nhận diện**. Khi dùng OpenCV trực tiếp, chỉnh `--conf` (mặc định `0.35`). |

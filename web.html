@@ -43,6 +43,13 @@ select,.tools button{background:#f1f4ef;border:1px solid #d7e1d7;border-radius:9
 #monitor input{accent-color:#106447}
 #result{display:block;margin-top:8px;font-weight:600}
 #debugInfo{display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+#zone[aria-pressed=true]{background:#106447;color:white}
+details{margin:10px 0;border-block:1px solid #d7e1d7;padding:10px 0}
+summary{cursor:pointer;font-weight:650}
+fieldset{border:none;padding:0;margin:0}
+#filters label{display:flex;align-items:center;justify-content:space-between;font-size:14px;margin-top:8px}
+#filters input{font:inherit;width:82px;border:1px solid #93ac9c;border-radius:6px;padding:6px}
+#filters input:invalid{outline:2px solid #a02c18}
 </style>
 <main>
 <header><h1>Nhận diện rác qua webcam</h1><button id="toggle">Bật camera</button></header>
@@ -65,6 +72,21 @@ select,.tools button{background:#f1f4ef;border:1px solid #d7e1d7;border-radius:9
 <div id="rows"></div>
 <div class="tools"><button id="undo">Bỏ điểm cuối</button><button id="clear">Vẽ lại thùng</button></div>
 <button id="reload">Nạp lại bản đã lưu</button> <button id="reset">Vẽ lại cả ba</button>
+<div class="tools"><button id="zone" aria-pressed="false">Vẽ vùng nhận diện</button><button id="full">Toàn ảnh</button></div>
+<details>
+<summary>Bộ lọc nhận diện</summary>
+<fieldset id="filters">
+<label>Chai nhựa (%) <input id="chai_nhua" type="number" min="10" max="100" required></label>
+<label>Giấy (%) <input id="giay" type="number" min="10" max="100" required></label>
+<label>Rác khác (%) <input id="rac_khac" type="number" min="10" max="100" required></label>
+<label>Diện tích nhỏ nhất (%) <input id="minArea" type="number" min="0" max="100" step="0.01" required></label>
+<label>Diện tích lớn nhất (%) <input id="maxArea" type="number" min="0" max="100" step="0.01" required></label>
+<label>Tỉ lệ cạnh tối đa <input id="maxAspect" type="number" min="1" max="100" step="0.1" required></label>
+<label>Số khung để khóa ID <input id="stableFrames" type="number" min="3" max="15" required></label>
+<label>Bỏ qua khi đứng yên (ms) <input id="stillMs" type="number" min="300" max="10000" required></label>
+</fieldset>
+<small>Diện tích tính theo toàn khung hình. Tỉ lệ cạnh bằng cạnh dài chia cạnh ngắn.</small>
+</details>
 <button id="save">Lưu cấu hình</button>
 <button id="mode">Kiểm tra nhận diện</button>
 <p id="message" role="status"></p>
@@ -74,6 +96,7 @@ select,.tools button{background:#f1f4ef;border:1px solid #d7e1d7;border-radius:9
 <video playsinline muted hidden></video>
 <script type="module">
 import {Tracker} from './tracking.mjs'
+import config from './config/tracking.mjs'
 const video=document.querySelector('video'), screenCanvas=document.querySelector('canvas')
 const button=document.querySelector('#toggle'), hint=document.querySelector('#hint'), state=document.querySelector('#status')
 const frame=document.createElement('canvas'), ctx=screenCanvas.getContext('2d')
@@ -86,11 +109,35 @@ const types={
 }
 const emptyBins=()=>Object.keys(types).map(id=>({id,polygon:[]}))
 let bins=emptyBins(), active=0, dragging=null, stream, editing=true, busy=false, saved=false
-let tracker
-const phases={WAITING:'Chờ vật thể',DETECTED:'Đang theo dõi',FALLING:'Đang rơi',
+let tracker, filters
+const fields=Object.keys(config.filters).filter(key=>key!=='zone')
+function loadFilters(data=config.filters){
+  filters={...data}
+  for(const key of fields)$(key).value=filters[key]
+}
+loadFilters()
+for(const key of fields){
+  $(key).oninput=()=>{
+    filters[key]=$(key).valueAsNumber
+    changed()
+  }
+}
+function validFilters(){
+  return fields.every(key=>$(key).validity.valid)&&filters.minArea<filters.maxArea
+}
+$('zone').onclick=()=>{
+  active=active===-1?0:-1
+  update(active===-1?'Kéo một khung bao cả ba miệng thùng và khoảng thả phía trên.':'Chọn thùng để chỉnh các điểm.')
+}
+$('full').onclick=()=>{
+  filters.zone=null
+  active=0
+  changed('Đã chọn toàn ảnh. Hãy lưu cấu hình.')
+}
+const phases={VERIFYING:'Đang xác nhận',WAITING:'Chờ vật thể',DETECTED:'Đang theo dõi',FALLING:'Đang rơi',
   BIN_DETECTED:'Đã vào vùng thùng',RESULT:'Đã ghi nhận'}
 function resetTracking(){
-  tracker=editing?null:new Tracker(bins,frame.height)
+  tracker=editing?null:new Tracker(bins,frame.height,{...config,filters},frame.width)
   $('monitor').hidden=editing
   $('motion').textContent=phases.WAITING
   $('debugInfo').textContent=''
@@ -99,10 +146,12 @@ function resetTracking(){
 }
 function showTracking(event){
   const t=tracker.track
-  const phase=t?.state||'WAITING'
+  const phase=t&&!t.id?'VERIFYING':t?.state||'WAITING'
   const debug=$('debug').checked
   $('motion').textContent=t&&!t.box&&!t.bin?'Tạm mất dấu':phases[phase]
-  $('debugInfo').textContent=debug?phase+(t?' · ID '+t.id+' · '+labels[t.label]+' '+Math.round(t.confidence*100)+'%':''):''
+  const detail=t?.id?' · ID '+t.id+' · '+labels[t.label]+' '+Math.round(t.confidence*100)+'%':t?' · '+t.history.length+' khung':''
+  const rejected=[...tracker.rejected].join(', ')
+  $('debugInfo').textContent=debug?phase+detail+(rejected?' · Đã lọc: '+rejected:''):''
   if(event){
     const n=bins.findIndex(b=>b.id===event.binId)+1
     const verdict=event.correct?'Đúng':'Sai'
@@ -110,7 +159,7 @@ function showTracking(event){
     $('result').textContent='Lượt #'+event.trackId+' · '+labels[event.label]+' → Thùng '+n+' ('+types[event.binId][0]+') · '+verdict
     console.info('ROI', {timestamp:new Date().toISOString(),...event})
   }
-  if(!debug||!t)return
+  if(!debug||!t?.id)return
   ctx.save()
   ctx.strokeStyle=ctx.fillStyle='#ffdc60'
   ctx.lineWidth=3
@@ -130,7 +179,7 @@ const rows=bins.map((bin,i)=>{
   const pick=document.createElement('button'), select=document.createElement('select')
   select.setAttribute('aria-label','Loại rác thùng '+(i+1))
   for(const [id,[name]] of Object.entries(types))select.add(new Option(name,id))
-  pick.onclick=()=>{active=i;update()}
+  pick.onclick=()=>{active=i;update('Chấm quanh miệng thùng hoặc kéo điểm để chỉnh.')}
   select.onchange=()=>{
     const other=bins.find(b=>b.id===select.value)
     other.id=bins[i].id
@@ -154,7 +203,11 @@ function update(message,error=false){
     pick.setAttribute('aria-pressed',String(active===i))
     select.disabled=pick.disabled=disabled
   })
-  $('undo').disabled=$('clear').disabled=disabled||!bins[active].polygon.length
+  $('zone').disabled=$('filters').disabled=disabled
+  $('zone').setAttribute('aria-pressed',String(active===-1))
+  $('zone').textContent=active===-1?'Dừng vẽ vùng':'Vẽ vùng nhận diện'
+  $('full').disabled=disabled||!filters.zone
+  $('undo').disabled=$('clear').disabled=disabled||active===-1||!bins[active].polygon.length
   $('save').disabled=disabled||bins.some(b=>b.polygon.length<4)
   $('reset').disabled=$('reload').disabled=disabled
   $('mode').disabled=!stream||busy||!saved
@@ -166,7 +219,7 @@ function update(message,error=false){
 }
 function changed(message='Chưa lưu thay đổi.'){
   saved=false
-  update(message)
+  update(validFilters()?message:'Kiểm tra các ô bộ lọc. Diện tích nhỏ nhất phải thấp hơn lớn nhất.',!validFilters())
 }
 $('undo').onclick=()=>{bins[active].polygon.pop();changed()}
 $('clear').onclick=()=>{bins[active].polygon=[];changed()}
@@ -181,7 +234,7 @@ async function sync(write=false){
   busy=true
   update(write?'Đang lưu…':'Đang nạp…')
   try{
-    const data={image_width:frame.width,image_height:frame.height,bins}
+    const data={image_width:frame.width,image_height:frame.height,bins,filters}
     const response=await fetch('/roi', {signal:AbortSignal.timeout(5000),...(write?{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
     }:{})})
@@ -192,6 +245,8 @@ async function sync(write=false){
     if(result.image_width!==frame.width||result.image_height!==frame.height)
       return update('Kích thước hình đã đổi. Hãy vẽ lại cả ba vùng.',true)
     bins=result.bins
+    loadFilters(result.filters)
+    active=0
     saved=true
     update(write?'Đã lưu. Bạn có thể kiểm tra nhận diện.':'Đã nạp. Kiểm tra vị trí cả ba vùng trên hình.')
   }catch(e){
@@ -200,7 +255,13 @@ async function sync(write=false){
     if(current===stream){busy=false;update()}
   }
 }
-$('save').onclick=()=>sync(true)
+$('save').onclick=()=>{
+  if(!validFilters()){
+    $('filters').parentElement.open=true
+    return changed()
+  }
+  sync(true)
+}
 $('reload').onclick=()=>{
   if(saved||!bins.some(b=>b.polygon.length)||confirm('Bỏ thay đổi chưa lưu và nạp lại cấu hình?'))sync()
 }
@@ -217,7 +278,13 @@ function coords(e){
 }
 screenCanvas.onpointerdown=e=>{
   if(!stream||busy||!editing||!e.isPrimary||e.button!==0)return
-  const p=coords(e), points=bins[active].polygon
+  const p=coords(e)
+  if(active===-1){
+    dragging={start:p,id:e.pointerId}
+    screenCanvas.setPointerCapture(e.pointerId)
+    return
+  }
+  const points=bins[active].polygon
   let index=points.findIndex(([x,y])=>Math.hypot(x-p[0],y-p[1])<=12*frame.width/screenCanvas.clientWidth)
   if(index<0){
     if(points.length>=64)return update('Mỗi vùng tối đa 64 điểm.',true)
@@ -229,13 +296,30 @@ screenCanvas.onpointerdown=e=>{
 }
 screenCanvas.onpointermove=e=>{
   if(dragging?.id!==e.pointerId||busy||!editing)return
-  dragging.points[dragging.index]=coords(e)
+  if(dragging.start){
+    const [a,b]=dragging.start, [x,y]=coords(e)
+    filters.zone=[Math.min(a,x),Math.min(b,y),Math.max(a,x),Math.max(b,y)]
+  }else dragging.points[dragging.index]=coords(e)
   changed()
 }
 screenCanvas.onlostpointercapture=()=>{dragging=null}
 function drawBins(){
   ctx.save()
   const scale=frame.width/screenCanvas.clientWidth
+  if(filters.zone){
+    const [l,t,r,b]=filters.zone
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0,0,frame.width,frame.height)
+    ctx.rect(l,t,r-l,b-t)
+    ctx.fillStyle='#051b20a0'
+    ctx.fill('evenodd')
+    ctx.strokeStyle='#64f5ff'
+    ctx.lineWidth=2*scale
+    ctx.setLineDash([8*scale,5*scale])
+    ctx.strokeRect(l,t,r-l,b-t)
+    ctx.restore()
+  }
   ctx.font='bold '+14*scale+'px system-ui'
   bins.forEach(({id,polygon},i)=>{
     if(!polygon.length)return
@@ -286,11 +370,12 @@ function stop(message='Camera đang tắt'){
 async function detect(current){
   let lastVideoTime=-1
   while(stream===current){
-    if(!editing&&video.currentTime===lastVideoTime){
+    const videoTime=video.getVideoPlaybackQuality?.().totalVideoFrames||video.currentTime
+    if(!editing&&videoTime===lastVideoTime){
       await new Promise(requestAnimationFrame)
       continue
     }
-    lastVideoTime=video.currentTime
+    lastVideoTime=videoTime
     const captured=performance.now(), session=tracker
     frame.getContext('2d').drawImage(video,0,0,frame.width,frame.height)
     if(editing){
@@ -301,7 +386,9 @@ async function detect(current){
     }
     const body=await new Promise(resolve=>frame.toBlob(resolve,'image/jpeg',0.85))
     if(stream!==current)return
-    const response=await fetch('/detect',{method:'POST',body,signal:AbortSignal.timeout(15000)})
+    if(session!==tracker)continue
+    const minimum=Math.min(filters.chai_nhua,filters.giay,filters.rac_khac)
+    const response=await fetch('/detect',{method:'POST',body,headers:{'X-Min-Confidence':String(minimum)},signal:AbortSignal.timeout(15000)})
     if(!response.ok)throw Error()
     const boxes=await response.json()
     if(stream!==current)return
@@ -310,14 +397,13 @@ async function detect(current){
     const event=tracker.update(boxes,captured)
     ctx.font='bold 18px system-ui'
     ctx.lineWidth=3
-    const names=[]
-    for(const box of boxes){
-      const {label,score,rect:[x,y,r,b]}=box
-      const track=tracker.track
-      const prefix=$('debug').checked&&track?.box===box?'#'+track.id+' ':''
+    let name=''
+    const track=tracker.track
+    if(track?.id&&track.box){
+      const {rect:[x,y,r,b]}=track.box
+      const prefix=$('debug').checked?'#'+track.id+' ':''
 
-      const name=(labels[label]||label)+' '+Math.round(score*100)+'%'
-      names.push(name)
+      name=labels[track.label]+' '+Math.round(track.confidence*100)+'%'
       const caption=prefix+name
       ctx.strokeStyle=ctx.fillStyle='#b7ff83'
       ctx.strokeRect(x,y,r-x,b-y)
@@ -328,7 +414,7 @@ async function detect(current){
     }
     drawBins()
     showTracking(event)
-    state.textContent=names.join(' · ')||'Chưa phát hiện vật thể'
+    state.textContent=name||(track&&!track.id?'Đang xác nhận vật thể…':'Chưa phát hiện vật thể')
   }
 }
 button.onclick=async()=>{
@@ -350,6 +436,7 @@ button.onclick=async()=>{
     button.disabled=false
     button.textContent='Tắt camera'
     bins=emptyBins()
+    loadFilters()
     saved=false
     active=0
     state.textContent='Đang thiết lập'

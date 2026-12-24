@@ -24,8 +24,37 @@ def inside(points, point):
     return cv2.pointPolygonTest(np.array(points, dtype=np.int32), tuple(point), False) >= 0
 
 
+LIMITS = {
+    "chai_nhua": (10, 100), "giay": (10, 100), "rac_khac": (10, 100),
+    "minArea": (0, 100), "maxArea": (0, 100), "maxAspect": (1, 100),
+    "stableFrames": (3, 15), "stillMs": (300, 10000),
+}
+
+
+def validate_filters(filters, w, h, bins):
+    if not isinstance(filters, dict) or set(filters) != LIMITS.keys() | {"zone"}:
+        raise ValueError("Thiếu thông số bộ lọc.")
+    for key, (low, high) in LIMITS.items():
+        value = filters[key]
+        if type(value) not in (int, float) or not low <= value <= high:
+            raise ValueError(f"Thông số {key} phải nằm trong khoảng {low}–{high}.")
+    if type(filters["stableFrames"]) is not int or filters["minArea"] >= filters["maxArea"]:
+        raise ValueError("Số khung phải nguyên và diện tích tối thiểu phải nhỏ hơn tối đa.")
+    zone = filters["zone"]
+    if zone is None:
+        return
+    if not isinstance(zone, list) or len(zone) != 4 or any(type(v) is not int for v in zone):
+        raise ValueError("Vùng nhận diện không hợp lệ.")
+    x1, y1, x2, y2 = zone
+    if not (0 <= x1 < x2 < w and 0 <= y1 < y2 < h):
+        raise ValueError("Kéo từ góc này sang góc đối diện để tạo vùng nhận diện.")
+    for item in bins:
+        if any(not (x1 <= x <= x2 and y1 < y <= y2) for x, y in item["polygon"]):
+            raise ValueError("Vùng nhận diện phải bao trọn ba miệng thùng và có khoảng trống phía trên.")
+
+
 def validate(data):
-    if not isinstance(data, dict) or set(data) != {"image_width", "image_height", "bins"}:
+    if not isinstance(data, dict) or set(data) - {"filters"} != {"image_width", "image_height", "bins"}:
         raise ValueError("Sai cấu trúc cấu hình.")
     w, h, bins = data["image_width"], data["image_height"], data["bins"]
     if not all(type(n) is int and 1 <= n <= 1280 for n in (w, h)):
@@ -56,6 +85,8 @@ def validate(data):
             ):
                 raise ValueError(f"Thùng {j} và {i} chạm hoặc chồng nhau. Hãy tách hai vùng.")
         previous.append((p, edges))
+    if "filters" in data:
+        validate_filters(data["filters"], w, h, bins)
     return data
 
 

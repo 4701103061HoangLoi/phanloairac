@@ -41,3 +41,15 @@ class TestROI(unittest.TestCase):
             with self.subTest(p=p), self.assertRaises(ValueError):
                 self.data["bins"][1]["polygon"] = p
                 roi.validate(self.data)
+
+    def test_filter_bounds_and_legacy(self):
+        self.assertEqual(roi.validate(self.data), self.data)
+        filters = dict(chai_nhua=60, giay=55, rac_khac=65, minArea=0.1,
+                       maxArea=30, maxAspect=8, stableFrames=3, stillMs=1800,
+                       zone=[0, 0, 99, 49])
+        self.data["filters"] = filters
+        self.assertEqual(roi.validate(self.data), self.data)
+        for invalid in (dict(zone=[0, 0, 55, 45]), dict(giay=101), dict(minArea=40),
+                        dict(stableFrames=2), dict(stillMs=0), dict(maxAspect=float("nan"))):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                roi.validate(dict(self.data, filters=filters | invalid))

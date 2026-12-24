@@ -61,3 +61,51 @@ test('nearest center, duplicate timestamp and bottom-center selection',()=>{
   assert.equal(t.update([box(91)],80),undefined)
   assert.equal(t.update([box(99)],120).binId,'bin_paper')
 })
+
+test('ignore weak, out of zone, tiny, oversized, elongated and low starts',()=>{
+  const filters={...config.filters,zone:[0,20,299,230]}
+  const t=new Tracker(bins,300,{...config,filters})
+  const rejected=[
+    box(10), box(120), {...box(50),score:0.54},
+    {...box(50,40,'chai_nhua'),score:0.59}, {...box(50,40,'rac_khac'),score:0.64},
+    {...box(50),rect:[39,49,41,51]}, {...box(50),rect:[0,0,298,150]},
+    {...box(50),rect:[0,40,120,46]}
+  ]
+  t.update(rejected,0)
+  assert.equal(t.track,null)
+  assert.equal(t.rejected.size,4)
+  t.update([...rejected,{...box(20),score:0.55}],50)
+  assert.equal(t.track.last.cy,20)
+})
+
+test('stable lock, no new target on distraction or lost frame',()=>{
+  const t=new Tracker(bins,300)
+  t.update([box(20)],0)
+  t.update([box(35)],40)
+  assert.equal(t.track.id,undefined)
+  t.update([box(50)],80)
+  assert.equal(t.track.id,1)
+  t.update([box(60,90),box(60,40,'rac_khac'),box(65)],120)
+  assert.equal(t.track.last.cy,65)
+  t.update([box(70,140),box(40,40,'rac_khac')],160)
+  assert.equal(t.track.box,null)
+  assert.equal(t.track.id,1)
+  assert.equal(t.track.label,'giay')
+  t.update([box(80)],200)
+  assert.equal(t.track.id,1)
+})
+
+test('stationary background releases lock and remains suppressed until it moves',()=>{
+  const t=new Tracker(bins,300)
+  for(let i=0;i<=20;i++)t.update([box(35+i%2)],i*100)
+  assert.equal(t.track,null)
+  t.update([box(35),{...box(25,140),score:0.7}],2100)
+  assert.equal(t.track.last.x,140)
+})
+
+test('fast crossing with a single observation in the bin is not confirmed',()=>{
+  const t=new Tracker(bins,300)
+  for(const [i,y] of [20,42,78,112,161].entries()){
+    assert.equal(t.update([box(y)],40*i),undefined)
+  }
+})
