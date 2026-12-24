@@ -2,7 +2,7 @@
 <html lang="vi">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nhận diện rác qua webcam</title>
+<title>Thử thách phân loại rác</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f3f6ef;color:#153e33;font:16px/1.5 system-ui}
@@ -53,15 +53,68 @@ fieldset{border:none;padding:0;margin:0}
 #filters label{display:flex;align-items:center;justify-content:space-between;font-size:14px;margin-top:8px}
 #filters input{font:inherit;width:82px;border:1px solid #93ac9c;border-radius:6px;padding:6px}
 #filters input:invalid{outline:2px solid #a02c18}
+[hidden]{display:none!important}
+h1{display:flex;align-items:center;gap:12px}
+h1 svg{margin:0;color:#106447}
+#hint{width:92%;font-size:clamp(13px,2vw,17px)}
+#hint svg{width:min(60%,320px);height:auto;margin:0 auto 12px}
+#hint strong{display:block;font-size:1.35em;color:white}
+#start,#replay{width:100%;margin-top:10px;background:#c4f46a;color:#103d30;font-size:18px}
+#start:disabled{background:#dfe8db;color:#425c55;opacity:1}
+#start:not(:disabled):hover,#replay:hover{background:#a8e640}
+#gamePanel{padding:0;border:0;overflow:hidden;align-self:start}
+.scoreboard{background:#104b3a;color:white;padding:22px;font-variant-numeric:tabular-nums}
+.scoreboard h2{font-size:17px;font-weight:550}
+#score{font-size:clamp(54px,6vw,82px);letter-spacing:-.05em;color:#c4f46a;line-height:1.25}
+.counts{display:flex;justify-content:space-between;gap:6px;margin-top:8px;border-top:1px solid #ffffff36;padding-top:12px}
+.counts b{font-size:22px;display:block}
+.playBody{padding:18px}
+#actions{display:flex;gap:8px;margin-bottom:16px}
+#actions button{flex:1;padding:12px 6px}
+#finish,#back{background:#ecf2e9;color:#153e33}
+#back{margin-top:8px;width:100%}
+#history{list-style:none;padding:0;margin:8px 0 0;max-height:250px;overflow:auto}
+#history li{display:flex;gap:6px;justify-content:space-between;align-items:center;border-top:1px solid #e2eae3;padding:10px 0;font-size:14px}
+#history b{white-space:nowrap}
+#history:empty::after{content:'Thả vật đầu tiên để ghi điểm.';font-size:14px;color:#48675b}
+#feedback{margin:0 0 10px;border-radius:14px;background:#daf3cf;padding:14px 18px;font-weight:650}
+#feedback.error{background:#ffe6d7}
+#feedback strong{display:block;font-size:21px}
+#cover{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:12px;background:#09291fea;color:white}
+#cover strong{font-size:clamp(22px,4vw,44px);color:#c4f46a}
+#cover span{font-size:clamp(14px,2vw,20px)}
+@media(prefers-reduced-motion:no-preference){
+  #feedback:not([hidden]),#history li:first-child{animation:appear .24s ease-out}
+  @keyframes appear{from{opacity:0;transform:translateY(5px)}}
+}
+@media(max-width:850px){
+  #gamePanel{display:flex;flex-direction:column}
+  .scoreboard{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+  .counts{gap:16px;margin:0;border:0;padding:0;font-size:13px}
+  #score{font-size:36px}
+  .playBody{padding:12px 16px}
+  #hint svg{max-height:80px}
+}
 </style>
 <main>
-<header><h1>Nhận diện rác qua webcam</h1><button id="toggle">Bật camera</button></header>
+<header><h1><svg aria-hidden="true" width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="currentColor"/><path d="M10 28Q4 11 31 8Q32 34 13 29L23 17Z" fill="#c4f46a"/></svg>Thử thách phân loại rác</h1><button id="toggle">Bật camera</button></header>
 <div class="layout"><div>
 <section>
 <video playsinline muted></video>
 <canvas width="960" height="540" aria-label="Hình ảnh và khung nhận diện"></canvas>
-<div id="hint"><svg width="62" height="62" viewBox="0 0 64 64" stroke="currentColor" stroke-width="3" fill="none"><rect x="5" y="16" width="38" height="32" rx="8"/><path d="M43 27 58 19V45L43 37Z"/></svg>Bật camera rồi đưa chai nhựa, giấy hoặc rác khác vào khung hình.</div>
+<div id="hint">
+<svg viewBox="0 0 320 108" aria-hidden="true">
+<defs><g id="bin"><path d="M-34 21H34L27 90Q26 95 20 95H-20Q-26 95-27 90Z" fill="currentColor"/><rect x="-40" y="10" width="80" height="10" rx="4" fill="currentColor"/><path d="M-13 10V7Q-13 4-8 4H8Q13 4 13 7V10" stroke="currentColor" stroke-width="5" fill="none"/></g></defs>
+<g transform="translate(59 7)" color="#ffd343"><use href="#bin"/><path d="M-5 37H5V45L11 53V76H-11V53L-5 45ZM-5 32H5M-11 58H11M-11 68H11" fill="none" stroke="#102923" stroke-width="3"/></g>
+<g transform="translate(160 2)" color="#55baff"><use href="#bin"/><path d="M-14 36H4L14 46V76H-14ZM4 36V46H14M-8 55H8M-8 63H8" stroke="#102923" fill="none" stroke-width="3"/></g>
+<g transform="translate(261 7)" color="#bfc7d0"><use href="#bin"/><path d="M-17 39L-9 42L0 39L9 42L17 39L13 56L17 74L9 71L0 74L-9 71L-17 74L-13 56Z" stroke="#102923" stroke-width="3" fill="none"/><circle cy="56" r="7" fill="#102923"/></g>
+</svg>
+<strong>Ba thùng, mỗi lần một vật</strong>
+Bật camera, chọn vị trí thùng rồi thả rác đúng loại để ghi điểm.
+</div>
+<div id="cover" hidden><strong id="coverTitle"></strong><span id="coverText"></span></div>
 </section>
+<div id="feedback" role="status" hidden><strong id="verdict"></strong><span id="explain"></span></div>
 <footer><strong id="status" role="status">Camera đang tắt</strong><small>Xử lý trên máy của bạn · Không lưu hình ảnh</small></footer>
 <div id="monitor" hidden>
 <label><input id="debug" type="checkbox" checked> Debug</label>
@@ -71,7 +124,7 @@ fieldset{border:none;padding:0;margin:0}
 <output id="result"></output>
 </div>
 </div>
-<aside>
+<aside id="setup">
 <h2>Thiết lập miệng thùng</h2>
 <p>Chọn thùng và loại rác. Chấm ít nhất 4 điểm theo thứ tự quanh miệng thùng. Kéo điểm để chỉnh vị trí.</p>
 <div id="rows"></div>
@@ -100,12 +153,32 @@ fieldset{border:none;padding:0;margin:0}
 <option value="640">Chi tiết · 640 px</option>
 </select>
 </label>
+<button id="start" disabled>Bắt đầu chơi</button>
 <button id="mode">Kiểm tra nhận diện</button>
 <p id="message" role="status"></p>
 </aside>
+<aside id="gamePanel" hidden>
+<div class="scoreboard">
+<div><h2 id="gameTitle">Điểm của bạn</h2><strong id="score">0</strong> điểm</div>
+<div class="counts">
+<span><b id="turns">0</b>Lượt</span>
+<span><b id="right">0</b>Đúng</span>
+<span><b id="wrong">0</b>Sai</span>
+</div>
+</div>
+<div class="playBody">
+<div id="actions"><button id="pause">Tạm dừng</button><button id="finish">Kết thúc</button></div>
+<div id="finalActions" hidden><button id="replay">Chơi lại</button><button id="back">Về thiết lập</button></div>
+<p id="rule">Mỗi lượt đúng được 10 điểm. Thả từng vật một rồi đợi lượt tiếp theo.</p>
+<h2>Lịch sử lượt thả</h2>
+<ol id="history" tabindex="0" aria-label="Các lượt mới nhất ở trên"></ol>
+</div>
+</aside>
+
 </div>
 </main>
 <script type="module">
+import {Game} from './game.mjs'
 import {Tracker} from './tracking.mjs'
 import config from './config/tracking.mjs'
 const video=document.querySelector('video'), screenCanvas=document.querySelector('canvas')
@@ -148,8 +221,97 @@ $('full').onclick=()=>{
 }
 const phases={VERIFYING:'Đang xác nhận',WAITING:'Chờ vật thể',DETECTED:'Đang theo dõi',FALLING:'Đang rơi',
   BIN_DETECTED:'Đã vào vùng thùng',RESULT:'Đã ghi nhận'}
+let game=null
+function renderGame(){
+  const finished=game?.phase==='finished'
+  const paused=game?.phase==='paused'
+  $('setup').hidden=!!game
+  $('gamePanel').hidden=!game
+  $('cover').hidden=!paused&&!finished
+  $('feedback').hidden=true
+  $('monitor').hidden=editing||paused||finished
+  $('result').hidden=!!game
+  if(!game)return
+  $('gameTitle').textContent=finished?'Tổng kết':'Điểm của bạn'
+  $('score').textContent=game.score
+  $('turns').textContent=game.turns.length
+  $('right').textContent=game.correct
+  $('wrong').textContent=game.turns.length-game.correct
+  $('actions').hidden=finished
+  $('finalActions').hidden=!finished
+  $('replay').disabled=!stream
+  $('pause').textContent=paused?'Tiếp tục':'Tạm dừng'
+  $('rule').hidden=finished
+  if(paused){
+    $('coverTitle').textContent='Đang tạm dừng'
+    $('coverText').textContent='Dọn vùng thả trước khi tiếp tục.'
+  }
+  if(finished){
+    const total=game.turns.length
+    $('coverTitle').textContent=game.score+' điểm'
+    $('coverText').textContent=total?'Đúng '+game.correct+'/'+total+' lượt · '+Math.round(100*game.correct/total)+'%':'Chưa ghi nhận lượt thả nào.'
+  }
+}
+function startGame(){
+  if(!stream||!saved||busy)return
+  game=new Game()
+  editing=false
+  $('history').replaceChildren()
+  resetTracking()
+  renderGame()
+  state.textContent='Đưa một vật lên phía trên thùng.'
+  $('pause').focus({preventScroll:true})
+  screenCanvas.scrollIntoView({block:'nearest'})
+}
+$('start').onclick=$('replay').onclick=startGame
+$('pause').onclick=()=>{
+  if(game.phase==='playing'){
+    game.pause()
+    tracker=null
+    state.textContent='Đã dừng nhận diện'
+  }else{
+    game.resume()
+    resetTracking()
+    state.textContent='Sẵn sàng cho lượt mới'
+  }
+  renderGame()
+}
+$('finish').onclick=()=>{
+  game.finish()
+  tracker=null
+  renderGame()
+  state.textContent='Đã kết thúc ván chơi'
+  $('replay').focus()
+}
+$('back').onclick=()=>{
+  game=null
+  hint.hidden=!!stream
+  editing=true
+  resetTracking()
+  renderGame()
+  update(stream?'Kiểm tra các vùng trước khi chơi.':'Bật camera để nạp lại cấu hình.')
+  state.textContent=stream?'Đang thiết lập':'Camera đang tắt'
+  button.focus()
+}
+function recordTurn(event,n){
+  if(!game.record(event))return
+  renderGame()
+  const label=labels[event.label]
+  const target=bins.findIndex(b=>b.id===config.mapping[event.label])+1
+  $('verdict').textContent=event.correct?'Đúng rồi! +10 điểm':'Chưa đúng · 0 điểm'
+  $('explain').textContent=event.correct?label+' vào đúng thùng '+n+'.':label+' cần vào thùng '+target+'. Bạn đã chọn thùng '+n+'.'
+  $('feedback').classList.toggle('error',!event.correct)
+  $('feedback').hidden=false
+  const row=document.createElement('li'), points=document.createElement('b')
+  points.textContent=event.correct?'Đúng +10':'Sai +0'
+  points.classList.toggle('error',!event.correct)
+  row.append(game.turns.length+'. '+label+' → Thùng '+n,points)
+  $('history').prepend(row)
+  $('history').scrollTop=0
+}
 function resetTracking(){
   tracker=editing?null:new Tracker(bins,screenCanvas.height,{...config,filters},screenCanvas.width)
+  if(game&&tracker)tracker.nextId=(game.turns.at(-1)?.trackId??0)+1
   $('monitor').hidden=editing
   $('motion').textContent=phases.WAITING
   $('debugInfo').textContent=''
@@ -167,9 +329,12 @@ function showTracking(event){
   $('debugInfo').textContent=debug?phase+detail+(rejected?' · Đã lọc: '+rejected:''):''
   if(event){
     const n=bins.findIndex(b=>b.id===event.binId)+1
-    const verdict=event.correct?'Đúng':'Sai'
-    $('result').classList.toggle('error',!event.correct)
-    $('result').textContent='Lượt #'+event.trackId+' · '+labels[event.label]+' → Thùng '+n+' ('+types[event.binId][0]+') · '+verdict
+    if(game)recordTurn(event,n)
+    else{
+      const verdict=event.correct?'Đúng':'Sai'
+      $('result').classList.toggle('error',!event.correct)
+      $('result').textContent='Lượt #'+event.trackId+' · '+labels[event.label]+' → Thùng '+n+' ('+types[event.binId][0]+') · '+verdict
+    }
     console.info('ROI', {timestamp:new Date().toISOString(),...event})
   }
   if(!debug||!t?.id)return
@@ -223,7 +388,7 @@ function update(message,error=false){
   $('undo').disabled=$('clear').disabled=disabled||active===-1||!bins[active].polygon.length
   $('save').disabled=disabled||bins.some(b=>b.polygon.length<4)
   $('reset').disabled=$('reload').disabled=disabled
-  $('mode').disabled=!stream||busy||!saved
+  $('start').disabled=$('mode').disabled=!stream||busy||!saved
   $('mode').textContent=editing?'Kiểm tra nhận diện':'Trở lại chỉnh vùng'
   if(message!==undefined){
     $('message').textContent=message
@@ -261,7 +426,7 @@ async function sync(write=false){
     loadFilters(result.filters)
     active=0
     saved=true
-    update(write?'Đã lưu. Bạn có thể kiểm tra nhận diện.':'Đã nạp. Kiểm tra vị trí cả ba vùng trên hình.')
+    update(write?'Đã lưu. Chọn Bắt đầu chơi hoặc Kiểm tra nhận diện.':'Đã nạp. Kiểm tra vị trí cả ba vùng trên hình.')
   }catch(e){
     if(current===stream)update('Không thể '+(write?'lưu':'nạp')+'. '+e.message,true)
   }finally{
@@ -337,7 +502,7 @@ function drawBins(){
   bins.forEach(({id,polygon},i)=>{
     if(!polygon.length)return
     const hit=tracker?.track?.bin===id
-    const color=hit?'#61ffb0':types[id][1], selected=editing&&i===active
+    const color=hit?(game&&config.mapping[tracker.track.label]!==id?'#ff9678':'#61ffb0'):types[id][1], selected=editing&&i===active
     ctx.beginPath()
     for(const [x,y] of polygon)ctx.lineTo(x,y)
     if(polygon.length>=3)ctx.closePath()
@@ -370,12 +535,14 @@ function stop(message='Camera đang tắt'){
   dragging=null
   busy=false
   editing=true
+  game?.finish()
   resetTracking()
+  renderGame()
   update("Bật camera để nạp lại cấu hình.")
   old?.getTracks().forEach(track=>track.stop())
   video.srcObject=null
   ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
-  hint.hidden=false
+  hint.hidden=!!game
   state.textContent=message
   button.textContent='Bật camera'
   button.disabled=false
@@ -383,11 +550,13 @@ function stop(message='Camera đang tắt'){
 async function detect(current){
   let lastVideoTime=-1, started=0, count=0
   while(stream===current){
-    if(editing){
+    if(!tracker){
       started=0
       count=0
-      ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
-      drawBins()
+      if(editing){
+        ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
+        drawBins()
+      }
       await new Promise(requestAnimationFrame)
       continue
     }
@@ -411,10 +580,12 @@ async function detect(current){
     if(session!==tracker)continue
     const minimum=Math.min(filters.chai_nhua,filters.giay,filters.rac_khac)
     const response=await fetch('/detect',{method:'POST',body,headers:{'X-Min-Confidence':String(minimum)},signal:AbortSignal.timeout(15000)})
+    if(stream!==current)return
+    if(session!==tracker)continue
     if(!response.ok)throw Error()
     const boxes=await response.json()
     if(stream!==current)return
-    if(editing||session!==tracker)continue
+    if(session!==tracker)continue
     const now=performance.now()
     count++
     $('timing').hidden=!$('debug').checked
@@ -444,11 +615,20 @@ async function detect(current){
     }
     drawBins()
     showTracking(event)
-    state.textContent=name||(track&&!track.id?'Đang xác nhận vật thể…':'Chưa phát hiện vật thể')
+    if(game){
+      if(track&&!track.bin&&track.id)$('feedback').hidden=true
+      const prompt=track?.bin?'Đã ghi nhận. Lấy vật ra khỏi khung hình.':
+        !track?'Sẵn sàng · Đưa một vật lên phía trên thùng.':
+        !track.box?'Đang tìm lại vật thể…':
+        !track.id?'Giữ vật trong khung hình…':
+        track.state==='FALLING'?'Đang theo dõi vật rơi…':'Đã thấy vật · Hãy thả vào thùng!'
+      if(state.textContent!==prompt)state.textContent=prompt
+    }else state.textContent=name||(track&&!track.id?'Đang xác nhận vật thể…':'Chưa phát hiện vật thể')
   }
 }
 button.onclick=async()=>{
   if(stream)return stop()
+  if(game){game=null;renderGame();hint.hidden=false}
   button.disabled=true
   state.textContent='Đang mở camera…'
   let current
@@ -477,6 +657,9 @@ button.onclick=async()=>{
     stop(current?'Lỗi nhận diện. Kiểm tra cửa sổ chạy web.py.':'Không mở được camera. Kiểm tra quyền truy cập và thiết bị.')
   }
 }
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&game?.phase==='playing')$('pause').click()
+})
 window.addEventListener('pagehide',()=>stop())
 </script>
 </html>

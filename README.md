@@ -1,6 +1,6 @@
-# Kiểm tra nhận diện rác qua webcam
+# Thử thách phân loại rác qua webcam
 
-Bản thử nghiệm hiển thị khung nhận diện, tên loại rác và độ tin cậy. Bạn có thể thử với chai nhựa, giấy và rác khác như túi nylon. Bản web theo dõi một vật mỗi lượt, xác nhận vùng miệng thùng và báo đúng/sai. Chưa có tính điểm.
+Dùng chai nhựa, giấy và rác khác như vỏ bánh kẹo hoặc túi nylon để chơi. Mỗi lần thả đúng loại vào vùng miệng thùng được **10 điểm**, thả sai được **0 điểm**.
 
 ## Chạy nhanh trên máy đã cài đặt
 
@@ -20,10 +20,18 @@ Mở terminal tại thư mục chứa `web.py`. Nếu đây là lần đầu cà
 
 1. Giữ terminal chạy và mở [http://127.0.0.1:8765](http://127.0.0.1:8765) trên cùng máy. Mở trực tiếp `web.html` sẽ không kết nối được với YOLO.
 2. Nhấn **Bật camera** và chọn **Cho phép** khi trình duyệt hỏi quyền truy cập.
-3. [Thiết lập ba miệng thùng](#thiết-lập-ba-miệng-thùng), lưu cấu hình rồi chọn **Kiểm tra nhận diện**.
-4. Đưa lần lượt từng vật vào giữa khung hình ở nơi đủ sáng. Giữ yên vài giây, rồi thử đổi góc hoặc khoảng cách.
-5. Kiểm tra xem hình có cập nhật khi bạn di chuyển vật, khung có bao quanh vật và nhãn có đúng không. Nếu hình vẫn chuyển động nhưng hiện **Chưa phát hiện vật thể**, camera đã hoạt động. Model chưa tìm thấy vật vượt ngưỡng nhận diện.
-6. Nhấn **Tắt camera**, rồi nhấn **Ctrl+C** trong terminal để dừng máy chủ.
+3. [Thiết lập ba miệng thùng](#thiết-lập-ba-miệng-thùng) rồi chọn **Lưu cấu hình**. Nếu đã có cấu hình, kiểm tra xem các vùng có khớp vị trí thực tế không.
+4. Chọn **Bắt đầu chơi**. Đưa một vật vào phía trên ba thùng. Khi thấy thông báo **Đã thấy vật**, thả vào thùng bạn chọn.
+5. Xem phản hồi và điểm số. Nếu sai, trò chơi gợi ý thùng phù hợp. Đợi thông báo **Sẵn sàng** trước khi đưa vật tiếp theo vào khung hình.
+6. Chọn **Kết thúc** để xem điểm, số lượt đúng, sai và tỉ lệ đúng. Chọn **Chơi lại** để bắt đầu từ 0 điểm hoặc **Về thiết lập** để chỉnh vị trí thùng.
+7. Nhấn **Tắt camera**, rồi nhấn **Ctrl+C** trong terminal để dừng máy chủ.
+
+### Điều khiển ván chơi
+
+- Ván chơi kéo dài đến khi bạn kết thúc. Chỉ lượt thả được xác nhận mới vào lịch sử. Điểm và lịch sử chỉ giữ trong ván hiện tại.
+- **Tạm dừng** ngừng nhận diện và giữ điểm. Chuyển sang tab khác cũng tạm dừng ván. Camera vẫn mở. Dọn vật khỏi vùng thả rồi nhấn **Tiếp tục**. Lượt chưa xác nhận sẽ bị bỏ qua.
+- **Kiểm tra nhận diện** là chế độ thử riêng, không cộng điểm. Khi chơi, vùng sáng xanh báo đúng, màu cam báo sai. Kết quả dựa trên nhãn YOLO và quỹ đạo qua vùng miệng thùng.
+- Tắt camera trong lúc chơi sẽ kết thúc ván và hiển thị tổng kết.
 
 Trang web gửi khung hình đến chương trình Python trên cùng máy để xử lý. Chương trình không lưu ảnh webcam.
 
@@ -79,6 +87,7 @@ Các giá trị trong [config/tracking.mjs](config/tracking.mjs) là ngưỡng t
 Có thể chạy kiểm thử mô phỏng từ thư mục dự án mà không cần webcam.
 
 ```bash
+node tests/game.test.mjs
 node tests/tracking.test.mjs
 .venv/bin/python -m unittest discover -s tests
 ```

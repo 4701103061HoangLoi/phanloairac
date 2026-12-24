@@ -32,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path in ("/tracking.mjs", "/config/tracking.mjs"):
+        if self.path in ("/tracking.mjs", "/config/tracking.mjs", "/game.mjs"):
             return self.reply("text/javascript; charset=utf-8", (ROOT / self.path[1:]).read_bytes())
         if self.path == "/roi":
             return self.roi_request()
