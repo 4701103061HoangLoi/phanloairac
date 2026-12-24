@@ -12,7 +12,10 @@ h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.04em;margin:0}
 button{background:#106447;color:white;border:0;padding:13px 22px;border-radius:12px;font:inherit;font-weight:650;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
 section{position:relative;display:grid;place-items:center;background:#102923;color:white;border-radius:20px;overflow:hidden;margin:20px 0}
-canvas{width:100%;display:block}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+canvas{position:relative;width:100%;display:block}
+#speed{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:8px;margin:12px 0}
+#timing:not([hidden]){display:block;font-variant-numeric:tabular-nums}
 #hint{position:absolute;text-align:center;width:80%;color:#e0efe6}
 svg{display:block;margin:0 auto 14px;color:#abed9a}
 small{color:#48675b}
@@ -55,6 +58,7 @@ fieldset{border:none;padding:0;margin:0}
 <header><h1>Nhận diện rác qua webcam</h1><button id="toggle">Bật camera</button></header>
 <div class="layout"><div>
 <section>
+<video playsinline muted></video>
 <canvas width="960" height="540" aria-label="Hình ảnh và khung nhận diện"></canvas>
 <div id="hint"><svg width="62" height="62" viewBox="0 0 64 64" stroke="currentColor" stroke-width="3" fill="none"><rect x="5" y="16" width="38" height="32" rx="8"/><path d="M43 27 58 19V45L43 37Z"/></svg>Bật camera rồi đưa chai nhựa, giấy hoặc rác khác vào khung hình.</div>
 </section>
@@ -63,6 +67,7 @@ fieldset{border:none;padding:0;margin:0}
 <label><input id="debug" type="checkbox" checked> Debug</label>
 <strong id="motion"></strong>
 <small id="debugInfo"></small>
+<small id="timing"></small>
 <output id="result"></output>
 </div>
 </div>
@@ -88,18 +93,25 @@ fieldset{border:none;padding:0;margin:0}
 <small>Diện tích tính theo toàn khung hình. Tỉ lệ cạnh bằng cạnh dài chia cạnh ngắn.</small>
 </details>
 <button id="save">Lưu cấu hình</button>
+<label id="speed">Chế độ YOLO
+<select id="resolution">
+<option value="384">Nhanh · 384 px</option>
+<option value="512" selected>Cân bằng · 512 px</option>
+<option value="640">Chi tiết · 640 px</option>
+</select>
+</label>
 <button id="mode">Kiểm tra nhận diện</button>
 <p id="message" role="status"></p>
 </aside>
 </div>
 </main>
-<video playsinline muted hidden></video>
 <script type="module">
 import {Tracker} from './tracking.mjs'
 import config from './config/tracking.mjs'
 const video=document.querySelector('video'), screenCanvas=document.querySelector('canvas')
 const button=document.querySelector('#toggle'), hint=document.querySelector('#hint'), state=document.querySelector('#status')
-const frame=document.createElement('canvas'), ctx=screenCanvas.getContext('2d')
+const ctx=screenCanvas.getContext('2d')
+const input=document.createElement('canvas'), inputCtx=input.getContext('2d')
 const labels={chai_nhua:'Chai nhựa',giay:'Giấy',rac_khac:'Rác khác'}
 const $=id=>document.getElementById(id)
 const types={
@@ -137,10 +149,11 @@ $('full').onclick=()=>{
 const phases={VERIFYING:'Đang xác nhận',WAITING:'Chờ vật thể',DETECTED:'Đang theo dõi',FALLING:'Đang rơi',
   BIN_DETECTED:'Đã vào vùng thùng',RESULT:'Đã ghi nhận'}
 function resetTracking(){
-  tracker=editing?null:new Tracker(bins,frame.height,{...config,filters},frame.width)
+  tracker=editing?null:new Tracker(bins,screenCanvas.height,{...config,filters},screenCanvas.width)
   $('monitor').hidden=editing
   $('motion').textContent=phases.WAITING
   $('debugInfo').textContent=''
+  $('timing').textContent=''
   $('result').textContent=''
   $('result').classList.remove('error')
 }
@@ -234,7 +247,7 @@ async function sync(write=false){
   busy=true
   update(write?'Đang lưu…':'Đang nạp…')
   try{
-    const data={image_width:frame.width,image_height:frame.height,bins,filters}
+    const data={image_width:screenCanvas.width,image_height:screenCanvas.height,bins,filters}
     const response=await fetch('/roi', {signal:AbortSignal.timeout(5000),...(write?{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
     }:{})})
@@ -242,7 +255,7 @@ async function sync(write=false){
     const result=await response.json()
     if(current!==stream)return
     if(!result)return update('Chưa có cấu hình. Chọn thùng đầu tiên để vẽ.')
-    if(result.image_width!==frame.width||result.image_height!==frame.height)
+    if(result.image_width!==screenCanvas.width||result.image_height!==screenCanvas.height)
       return update('Kích thước hình đã đổi. Hãy vẽ lại cả ba vùng.',true)
     bins=result.bins
     loadFilters(result.filters)
@@ -273,8 +286,8 @@ $('reset').onclick=()=>{
 }
 function coords(e){
   const rect=screenCanvas.getBoundingClientRect()
-  return [Math.max(0,Math.min(frame.width-1,Math.round((e.clientX-rect.left)*frame.width/rect.width))),
-          Math.max(0,Math.min(frame.height-1,Math.round((e.clientY-rect.top)*frame.height/rect.height)))]
+  return [Math.max(0,Math.min(screenCanvas.width-1,Math.round((e.clientX-rect.left)*screenCanvas.width/rect.width))),
+          Math.max(0,Math.min(screenCanvas.height-1,Math.round((e.clientY-rect.top)*screenCanvas.height/rect.height)))]
 }
 screenCanvas.onpointerdown=e=>{
   if(!stream||busy||!editing||!e.isPrimary||e.button!==0)return
@@ -285,7 +298,7 @@ screenCanvas.onpointerdown=e=>{
     return
   }
   const points=bins[active].polygon
-  let index=points.findIndex(([x,y])=>Math.hypot(x-p[0],y-p[1])<=12*frame.width/screenCanvas.clientWidth)
+  let index=points.findIndex(([x,y])=>Math.hypot(x-p[0],y-p[1])<=12*screenCanvas.width/screenCanvas.clientWidth)
   if(index<0){
     if(points.length>=64)return update('Mỗi vùng tối đa 64 điểm.',true)
     index=points.push(p)-1
@@ -305,12 +318,12 @@ screenCanvas.onpointermove=e=>{
 screenCanvas.onlostpointercapture=()=>{dragging=null}
 function drawBins(){
   ctx.save()
-  const scale=frame.width/screenCanvas.clientWidth
+  const scale=screenCanvas.width/screenCanvas.clientWidth
   if(filters.zone){
     const [l,t,r,b]=filters.zone
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0,0,frame.width,frame.height)
+    ctx.rect(0,0,screenCanvas.width,screenCanvas.height)
     ctx.rect(l,t,r-l,b-t)
     ctx.fillStyle='#051b20a0'
     ctx.fill('evenodd')
@@ -342,7 +355,7 @@ function drawBins(){
       ctx.stroke()
     }
     const name=(i+1)+' · '+types[id][0], w=ctx.measureText(name).width+14*scale
-    const x=Math.min(polygon[0][0],frame.width-w), y=Math.max(0,polygon[0][1]-34*scale)
+    const x=Math.min(polygon[0][0],screenCanvas.width-w), y=Math.max(0,polygon[0][1]-34*scale)
     ctx.fillStyle=color
     ctx.fillRect(x,y,w,24*scale)
     ctx.fillStyle='#102923'
@@ -368,23 +381,32 @@ function stop(message='Camera đang tắt'){
   button.disabled=false
 }
 async function detect(current){
-  let lastVideoTime=-1
+  let lastVideoTime=-1, started=0, count=0
   while(stream===current){
+    if(editing){
+      started=0
+      count=0
+      ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
+      drawBins()
+      await new Promise(requestAnimationFrame)
+      continue
+    }
     const videoTime=video.getVideoPlaybackQuality?.().totalVideoFrames||video.currentTime
-    if(!editing&&videoTime===lastVideoTime){
+    if(videoTime===lastVideoTime){
       await new Promise(requestAnimationFrame)
       continue
     }
     lastVideoTime=videoTime
     const captured=performance.now(), session=tracker
-    frame.getContext('2d').drawImage(video,0,0,frame.width,frame.height)
-    if(editing){
-      ctx.drawImage(frame,0,0)
-      drawBins()
-      await new Promise(requestAnimationFrame)
-      continue
+    if(!started)started=captured
+    const scale=Math.min(1,Number($('resolution').value)/Math.max(screenCanvas.width,screenCanvas.height))
+    const w=Math.round(screenCanvas.width*scale), h=Math.round(screenCanvas.height*scale)
+    if(input.width!==w||input.height!==h){
+      input.width=w
+      input.height=h
     }
-    const body=await new Promise(resolve=>frame.toBlob(resolve,'image/jpeg',0.85))
+    inputCtx.drawImage(video,0,0,w,h)
+    const body=await new Promise(resolve=>input.toBlob(resolve,'image/jpeg',0.85))
     if(stream!==current)return
     if(session!==tracker)continue
     const minimum=Math.min(filters.chai_nhua,filters.giay,filters.rac_khac)
@@ -392,9 +414,17 @@ async function detect(current){
     if(!response.ok)throw Error()
     const boxes=await response.json()
     if(stream!==current)return
-    ctx.drawImage(frame,0,0)
     if(editing||session!==tracker)continue
-    const event=tracker.update(boxes,captured)
+    const now=performance.now()
+    count++
+    $('timing').hidden=!$('debug').checked
+    if(now-started>=1000){
+      $('timing').textContent='Nhận diện '+(count*1000/(now-started)).toFixed(1)+' FPS · Độ trễ '+Math.round(now-captured)+' ms'
+      started=now
+      count=0
+    }
+    const event=tracker.update(boxes,captured,w,h)
+    ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
     ctx.font='bold 18px system-ui'
     ctx.lineWidth=3
     let name=''
@@ -407,7 +437,7 @@ async function detect(current){
       const caption=prefix+name
       ctx.strokeStyle=ctx.fillStyle='#b7ff83'
       ctx.strokeRect(x,y,r-x,b-y)
-      const w=ctx.measureText(caption).width+16, left=Math.min(x,frame.width-w), top=Math.max(0,y-30)
+      const w=ctx.measureText(caption).width+16, left=Math.min(x,screenCanvas.width-w), top=Math.max(0,y-30)
       ctx.fillRect(left,top,w,30)
       ctx.fillStyle='#102923'
       ctx.fillText(caption,left+8,top+21)
@@ -430,8 +460,8 @@ button.onclick=async()=>{
     if(stream!==current)return
     current.getVideoTracks()[0].onended=()=>{if(stream===current)stop('Camera đã ngắt kết nối')}
     const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight))
-    screenCanvas.width=frame.width=Math.round(video.videoWidth*scale)
-    screenCanvas.height=frame.height=Math.round(video.videoHeight*scale)
+    screenCanvas.width=Math.round(video.videoWidth*scale)
+    screenCanvas.height=Math.round(video.videoHeight*scale)
     hint.hidden=true
     button.disabled=false
     button.textContent='Tắt camera'

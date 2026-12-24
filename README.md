@@ -39,6 +39,16 @@ Trang tự nạp `config/bin_roi.json` khi bật camera. Tệp lưu tọa độ 
 
 Để thử webcam mà chưa cần đặt thùng, dùng [OpenCV](#kiểm-tra-trực-tiếp-bằng-opencv).
 
+## Điều chỉnh tốc độ webcam
+
+Video phát trực tiếp trong trình duyệt. Khung nhận diện cập nhật khi YOLO trả kết quả, nên có thể đi sau vật chuyển động nhanh. Bật **Debug** để xem số khung nhận diện mỗi giây và độ trễ từ lúc lấy ảnh đến khi nhận kết quả trên trình duyệt.
+
+Đổi **Chế độ YOLO** ngay khi đang chạy, không cần vẽ lại vùng thùng.
+
+- **Nhanh · 384 px** giảm lượng dữ liệu và thời gian xử lý trên máy yếu. Có thể bỏ sót vật nhỏ.
+- **Cân bằng · 512 px** là mức mặc định khi mở trang.
+- **Chi tiết · 640 px** phù hợp để thử lại khi vật ở xa hoặc khó nhận diện.
+
 ## Giảm nhận diện nhầm trên web
 
 Sau khi thiết lập ba thùng, chọn **Vẽ vùng nhận diện** và kéo từ một góc đến góc đối diện. Khung nét đứt phải chứa cả ba miệng thùng và khoảng thả bên trên. Kéo lại để thay đổi hoặc chọn **Toàn ảnh** để bỏ giới hạn. Chương trình lọc theo tâm hộp nhận diện trên ảnh gốc. Vùng tối vẫn nằm trong ảnh gửi tới YOLO trên máy.

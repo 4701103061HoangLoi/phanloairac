@@ -109,3 +109,19 @@ test('fast crossing with a single observation in the bin is not confirmed',()=>{
     assert.equal(t.update([box(y)],40*i),undefined)
   }
 })
+
+test('switching inference size during a fall preserves ROI coordinates and track ID',()=>{
+  const t=new Tracker(bins,300,config,400)
+  let event
+  for(const [i,y] of [25,50,80,105,125].entries()){
+    const width=[384,512,640,512,384][i], height=Math.round(width*300/400)
+    const detection=box(y,140,'rac_khac')
+    detection.rect=detection.rect.map((v,k)=>v*(k%2?height/300:width/400))
+    event=t.update([detection],i*40,width,height)
+    assert.ok(Math.abs(t.track.last.x-140)<1e-6)
+    assert.ok(Math.abs(t.track.last.y-y)<1e-6)
+  }
+  assert.equal(event.trackId,1)
+  assert.equal(event.binId,'bin_general')
+  assert.equal(event.correct,true)
+})

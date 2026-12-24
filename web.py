@@ -19,6 +19,9 @@ lock = Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
     def reply(self, content_type, data, status=200):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -84,8 +87,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(400)
             if not 0.1 <= confidence <= 1:
                 return self.send_error(400)
+        # Match the webcam preset, keeping YOLO input aligned to its stride.
+        size = max(384, min(640, (max(frame.shape[:2]) + 31) // 32 * 32))
         with lock:
-            result = model.predict(frame, conf=confidence, verbose=False)[0]
+            result = model.predict(frame, imgsz=size, conf=confidence, verbose=False)[0]
             boxes = [dict(label=result.names[int(cls)], score=score, rect=[x, y, right, bottom])
                      for x, y, right, bottom, score, cls in result.boxes.data.tolist()]
         self.reply("application/json", json.dumps(boxes).encode())
@@ -97,6 +102,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     with ThreadingHTTPServer((HOST, PORT), Handler) as server:
+        # Khởi tạo YOLO trước khi nhận khung hình đầu tiên của lượt chơi.
+        model.predict(np.zeros((288, 512, 3), dtype=np.uint8), imgsz=512, verbose=False)
         print(f"Mở http://{HOST}:{PORT}  •  Ctrl+C để dừng")
         try:
             server.serve_forever()

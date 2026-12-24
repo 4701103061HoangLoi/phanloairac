@@ -26,7 +26,7 @@ export class Tracker {
   }
 
   // Mỗi lần gọi tương ứng một khung hình mới, kể cả khi YOLO không thấy vật.
-  update(boxes, time) {
+  update(boxes, time, inputWidth = this.width, inputHeight = this.height) {
     const cfg = this.config
     let t = this.track
     if (t && time <= t.last.time) return
@@ -45,8 +45,12 @@ export class Tracker {
     const dx = prevPoint ? (t.last.x-prevPoint.x)*dt : 0
     const dy = prevPoint ? (t.last.cy-prevPoint.cy)*dt : 0
     let match, best = Infinity
-    for (const box of boxes) {
-      const [left, top, right, bottom] = box.rect
+    // Đưa tọa độ YOLO về kích thước hiệu chỉnh ROI trước khi lọc và ghép track.
+    const sx = this.width/inputWidth, sy = this.height/inputHeight
+    for (const detection of boxes) {
+      const [l, t0, r, b] = detection.rect
+      const left = l*sx, top = t0*sy, right = r*sx, bottom = b*sy
+      const box = {...detection, rect: [left, top, right, bottom]}
       const x = (left + right)/2, cy = (top + bottom)/2
       const y = cfg.point === 'bottom-center' ? bottom : cy
       const w = right-left, h = bottom-top
