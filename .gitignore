@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Cấu hình và thông tin đăng nhập cục bộ
+.env
+.env.*
+!.env.example
+.aws/
+
+# Dữ liệu tải về và ảnh huấn luyện
+*.zip
+*.zip.part
+/dataset/*/
+*.cache
+
+# Trọng số YOLO và kết quả chạy
+/runs/
+/ket_qua/
+
+# Trình soạn thảo và hệ điều hành
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

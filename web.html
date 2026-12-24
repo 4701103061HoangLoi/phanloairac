@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nhận diện rác qua webcam</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6ef;color:#153e33;font:16px/1.5 system-ui}
+main{width:min(94%,980px);margin:5vh auto}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.04em;margin:0}
+button{background:#106447;color:white;border:0;padding:13px 22px;border-radius:12px;font:inherit;font-weight:650;cursor:pointer}
+button:disabled{opacity:.65}
+section{position:relative;display:grid;place-items:center;background:#102923;color:white;border-radius:20px;overflow:hidden;margin:20px 0}
+canvas{width:100%;max-height:65vh;object-fit:contain;display:block}
+#hint{position:absolute;text-align:center;width:80%;color:#e0efe6}
+svg{display:block;margin:0 auto 14px;color:#abed9a}
+small{color:#48675b}
+</style>
+<main>
+<header><h1>Nhận diện rác qua webcam</h1><button id="toggle">Bật camera</button></header>
+<section>
+<canvas width="960" height="540" aria-label="Hình ảnh và khung nhận diện"></canvas>
+<div id="hint"><svg width="62" height="62" viewBox="0 0 64 64" stroke="currentColor" stroke-width="3" fill="none"><rect x="5" y="16" width="38" height="32" rx="8"/><path d="M43 27 58 19V45L43 37Z"/></svg>Bật camera rồi đưa chai nhựa, giấy hoặc rác khác vào khung hình.</div>
+</section>
+<footer><strong id="status" role="status">Camera đang tắt</strong><small>Xử lý trên máy của bạn · Không lưu hình ảnh</small></footer>
+</main>
+<video playsinline muted hidden></video>
+<script>
+const video=document.querySelector('video'), screenCanvas=document.querySelector('canvas')
+const button=document.querySelector('button'), hint=document.querySelector('#hint'), state=document.querySelector('#status')
+const frame=document.createElement('canvas'), ctx=screenCanvas.getContext('2d')
+const labels={chai_nhua:'Chai nhựa',giay:'Giấy',rac_khac:'Rác khác'}
+let stream
+function stop(message='Camera đang tắt'){
+  const old=stream
+  stream=null
+  old?.getTracks().forEach(track=>track.stop())
+  video.srcObject=null
+  ctx.clearRect(0,0,screenCanvas.width,screenCanvas.height)
+  hint.hidden=false
+  state.textContent=message
+  button.textContent='Bật camera'
+  button.disabled=false
+}
+async function detect(current){
+  while(stream===current){
+    frame.getContext('2d').drawImage(video,0,0,frame.width,frame.height)
+    const body=await new Promise(resolve=>frame.toBlob(resolve,'image/jpeg',0.85))
+    if(stream!==current)return
+    const response=await fetch('/detect',{method:'POST',body,signal:AbortSignal.timeout(15000)})
+    if(!response.ok)throw Error()
+    const boxes=await response.json()
+    if(stream!==current)return
+    ctx.drawImage(frame,0,0)
+    ctx.font='bold 18px system-ui'
+    ctx.lineWidth=3
+    const names=[]
+    for(const {label,score,rect:[x,y,r,b]} of boxes){
+      const name=(labels[label]||label)+' '+Math.round(score*100)+'%'
+      names.push(name)
+      ctx.strokeStyle=ctx.fillStyle='#b7ff83'
+      ctx.strokeRect(x,y,r-x,b-y)
+      const w=ctx.measureText(name).width+16, left=Math.min(x,frame.width-w), top=Math.max(0,y-30)
+      ctx.fillRect(left,top,w,30)
+      ctx.fillStyle='#102923'
+      ctx.fillText(name,left+8,top+21)
+    }
+    state.textContent=names.join(' · ')||'Chưa phát hiện vật thể'
+  }
+}
+button.onclick=async()=>{
+  if(stream)return stop()
+  button.disabled=true
+  state.textContent='Đang mở camera…'
+  let current
+  try{
+    current=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960}},audio:false})
+    stream=current
+    video.srcObject=current
+    await video.play()
+    if(stream!==current)return
+    current.getVideoTracks()[0].onended=()=>{if(stream===current)stop('Camera đã ngắt kết nối')}
+    const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight))
+    screenCanvas.width=frame.width=Math.round(video.videoWidth*scale)
+    screenCanvas.height=frame.height=Math.round(video.videoHeight*scale)
+    hint.hidden=true
+    button.disabled=false
+    button.textContent='Tắt camera'
+    state.textContent='Đang nhận diện…'
+    await detect(current)
+  }catch(error){
+    if(current && current!==stream)return
+    stop(current?'Lỗi nhận diện. Kiểm tra cửa sổ chạy web.py.':'Không mở được camera. Kiểm tra quyền truy cập và thiết bị.')
+  }
+}
+window.addEventListener('pagehide',()=>stop())
+</script>
+</html>
